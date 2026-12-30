@@ -1,6 +1,6 @@
 # BCR prediciton using MRI
 
-This code estimates a biochemical recurrence (BCR) score after radical prostatectomy from preoperative prostate MRI. It uses the frozen Run-2 Swin encoder and logistic regression classifier developed on the Indiana University(IU) radical prostectomy data.
+The model uses a self-supervised 3D Swin Transformer encoder and a logistic regression classifier trained on preoperative MRI data from patients who underwent radical prostatectomy at Indiana University (IU).
 
 For each patient, start with **one axial T2-weighted scan and one ADC map from the same exam**. If you have a whole-gland mask, the code can use it. Otherwise it segments the gland from T2W. You do not need a lesion annotation, high b-value image, clinical variables or outcome label to run inference.
 
