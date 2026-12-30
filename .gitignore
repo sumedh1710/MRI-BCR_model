@@ -1,0 +1,8 @@
+weights/*
+!weights/README.md
+*.pt
+*.pth
+*.joblib
+__pycache__/
+*.pyc
+.venv/

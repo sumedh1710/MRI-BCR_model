@@ -1,0 +1,5 @@
+encoder: weights/swin_encoder.pt
+classifier: weights/bcr_classifier.joblib
+gland: weights/gland_segmentation.pt
+reference: weights/nyul_reference.json
+protocol: weights/decision_threshold.json
