@@ -18,7 +18,7 @@ GPU inference is supported using CUDA-enabled PyTorch. CPU inference is also ava
 
 ## Model weights
 
-The pretrained model weights and preprocessing parameters are stored on [Google Drive](INSERT_LINK). Access will be provided upon request.
+The pretrained model weights and preprocessing parameters are stored on https://drive.google.com/drive/folders/1eKxyXu_Vk48WKFTaL-jOQlGDg3NuupTY?usp=sharing. Access will be provided upon request.
 
 Place the downloaded files in the `weights` directory.
 
