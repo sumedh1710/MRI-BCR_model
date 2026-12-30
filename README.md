@@ -121,7 +121,7 @@ python inference.py \
     --aligned
 ```
 
-Individual registered ADC maps can also be identified using the filenames `adc_registered.nii.gz` or `adc_reg.nii.gz`.
+ADC maps are rigidly registered to the corresponding T2W images during preprocessing. If the ADC maps are already registered, use the --aligned flag to skip registration.
 
 For CPU inference, specify `--device cpu`.
 
