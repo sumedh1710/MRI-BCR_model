@@ -18,7 +18,7 @@ GPU inference is supported using CUDA-enabled PyTorch. CPU inference is also ava
 
 ## Model weights
 
-Download the pretrained model weights and normalization parameters from [Google Drive](INSERT_LINK).
+The pretrained model weights and preprocessing parameters are stored on [Google Drive](INSERT_LINK). Access will be provided upon request.
 
 Place the downloaded files in the `weights` directory.
 
@@ -199,8 +199,6 @@ Evaluation results are saved in `results/evaluation/`.
 | `metrics.csv` | Classification performance metrics |
 | `confusion_matrix.csv` | Confusion matrix |
 | `curves.png` | ROC and precision-recall curves |
-
-
 
 The inference pipeline supports automated gland segmentation and gland-based cropping without lesion annotations. During model development, available lesion annotations were also used to extend the cropping region when necessary. These preprocessing differences should be considered when interpreting external validation results.
 
