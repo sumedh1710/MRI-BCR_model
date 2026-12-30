@@ -1,4 +1,4 @@
-# Prostate MRI inference for biochemical recurrence
+# BCR prediciton using MRI
 
 This code estimates a biochemical recurrence (BCR) score after radical prostatectomy from preoperative prostate MRI. It uses the frozen Run-2 Swin encoder and logistic regression classifier developed on the Indiana University(IU) radical prostectomy data.
 
