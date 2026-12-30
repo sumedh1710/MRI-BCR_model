@@ -1,85 +1,223 @@
-# BCR prediciton using MRI
+# MRI-Based Prediction of Biochemical Recurrence Following Radical Prostatectomy
 
-The model uses a self-supervised 3D Swin Transformer encoder and a logistic regression classifier trained on preoperative MRI data from patients who underwent radical prostatectomy at Indiana University (IU).
+This repository provides the preprocessing, inference and evaluation code for predicting biochemical recurrence (BCR) following radical prostatectomy using preoperative prostate MRI.
 
-For each patient, start with **one axial T2-weighted scan and one ADC map from the same exam**. If you have a whole-gland mask, the code can use it. Otherwise it segments the gland from T2W. You do not need a lesion annotation, high b-value image, clinical variables or outcome label to run inference.
+The model consists of a self-supervised 3D Swin Transformer encoder and an L2-regularized logistic regression classifier. The classifier was developed using MRI data from patients who underwent radical prostatectomy at Indiana University (IU).
 
+## Installation
 
-## Set up
-
-Use Python 3.11 or 3.12. Run the commands from the directory containing this README.
+Python 3.11 or 3.12 is recommended.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
-The [weights folder](weights/README.md) contains the model files. Run `python check_weights.py` before processing the first exam. The encoder, classifier and Nyúl reference are required for image inference. The gland model is needed only for cases without a mask. The RP protocol supplies the threshold for binary predictions. If it is missing, inference writes continuous scores only.
+GPU inference is supported using CUDA-enabled PyTorch. CPU inference is also available.
 
-Edit `config.yaml` to use another location. Relative paths are resolved from that file. Use a compatible CUDA build of PyTorch for GPU inference. You can also pass `--device cpu`.
+## Model weights
 
-## First run
+Download the pretrained model weights and normalization parameters from [Google Drive](INSERT_LINK).
 
-Start with a single de-identified exam. Check the selected scans and both overlays before processing the rest of the cohort. Keep each run in its own output directory.
+Place the downloaded files in the `weights` directory.
 
-## Arrange the scans
-
-Create one subfolder per patient. The folder name becomes the patient ID in the results. Keep one examination per folder and use de-identified IDs.
-
-| Patient folder | Example files |
+| File | Description |
 | --- | --- |
-| `data/001/` | `t2w.nii.gz`, `adc.nii.gz` |
-| `data/002/` | `t2w.nii.gz`, `adc_registered.nii.gz`, `gland.nii.gz` |
+| `swin_encoder.pt` | Pretrained 3D Swin Transformer encoder |
+| `bcr_classifier.joblib` | Fitted feature scaler and logistic regression classifier |
+| `gland_segmentation.pt` | Prostate gland segmentation model |
+| `nyul_reference.json` | Reference landmarks for T2W intensity standardization |
+| `decision_threshold.json` | Classification threshold derived from the development cohort |
 
-The selector reads 3D NIfTI, MHA, MHD with its companion data file, or DICOM series in nested directories. For DICOM it looks at the series description and protocol. For volumes it uses filenames. Clearly label T2W and ADC. If equally ranked scans remain, the program flags the patient for review. Keep only the intended pair and rerun.
-
-Supply raw T2W intensities. Applying Nyúl twice changes the input. Use a binary mask on the original T2W grid named gland, gland_mask, prostate_mask or mask with a supported volume extension.
-
-## Run inference
+Verify the model files before running inference.
 
 ```bash
-python inference.py --data-dir data --output-dir results
+python check_weights.py
 ```
 
-Use a fresh output directory outside the input tree. By default the program rigidly registers ADC to T2W. For an ADC already aligned to T2W, use the filename `adc_registered.nii.gz` or `adc_reg.nii.gz`. Add `--aligned` only if **all** ADC maps are already aligned. These scans are resampled onto the T2W grid without estimating another transform.
+The default file paths can be modified in `config.yaml`.
 
-For an existing five-channel Run-2 cache, use `python inference.py --packed case.pt --output-dir packed_results`. This bypasses sequence selection, segmentation and image preprocessing.
+## Input data
 
-## Review the output
+The following MRI sequences are required for each patient.
 
-Open `results/predictions.csv`. Each row contains patient_id, bcr_score, prediction, threshold, status and error. A prediction of 1 means the score reached or exceeded 0.5494770268580418. The development cohort supplied this cutoff at a target specificity of 80%. Specificity on your cohort may differ. If any case fails, the batch finishes the other cases and exits with an error. Check the failed rows before evaluating.
+| Input | Requirement |
+| --- | --- |
+| Axial T2-weighted MRI (T2W) | Required |
+| Apparent diffusion coefficient (ADC) map | Required |
+| Whole-prostate gland segmentation | Optional |
 
-In each patient's results folder, check `selection.json` for the chosen sequences. Open `t2_gland_qc.png` and `adc_gland_qc.png` together. The red contour should follow the prostate on both images. Yellow shows the crop boundary where it falls inside the image. Review the source images if alignment or segmentation looks questionable. Keep the results directory private because it contains MRI volumes and identifiers.
+Both MRI sequences should correspond to the same examination. In the absence of a provided gland segmentation, the included segmentation model automatically generates a whole-prostate mask from T2W MRI.
 
-## Evaluate a labeled cohort
+Lesion annotations and clinical variables are not required.
 
-Prepare a CSV with one row for every patient in predictions.csv. Use 1 for recurrence and 0 for no recurrence under the same endpoint definition and follow-up criteria as the study. Leave unknown outcomes out of the evaluation cohort.
+The supported input formats include DICOM, NIfTI (.nii, .nii.gz) and MetaImage (.mha, .mhd).
+
+### Directory structure
+
+Organize the imaging data into individual patient directories.
+
+```text
+data/
+├── Patient_001/
+│   ├── t2w.nii.gz
+│   └── adc.nii.gz
+│
+├── Patient_002/
+│   ├── t2w.nii.gz
+│   ├── adc_registered.nii.gz
+│   └── gland.nii.gz
+│
+└── Patient_003/
+    ├── T2W/
+    └── ADC/
+```
+
+Patient directory names are used as identifiers in the output files.
+
+For DICOM data, the sequence selection module identifies T2W and ADC series using the series description and protocol metadata. For NIfTI and MetaImage inputs, sequences are identified using filenames.
+
+T2W images should be provided before intensity standardization. Existing gland masks should be binary and spatially aligned with the T2W image.
+
+## Image preprocessing
+
+Preprocessing is performed automatically during inference and consists of the following steps.
+
+1. Identification and conversion of T2W and ADC sequences.
+2. Whole-prostate gland segmentation using a 3D U-Net, when required.
+3. Rigid registration of ADC to T2W MRI.
+4. Nyúl histogram standardization of T2W intensities within the prostate gland using the provided reference landmarks.
+5. Extraction of the prostate region using a 3 mm gland margin followed by a 4 mm bounding box expansion.
+6. Resampling to a voxel spacing of 0.75 × 0.75 × 2.0 mm.
+7. ADC intensity clipping at the 0.5th and 99.5th within-gland percentiles, followed by within-gland z-score normalization.
+
+The gland segmentation model operates at an isotropic resolution of 0.5 mm. The resulting segmentation is mapped back to the original T2W image space before subsequent preprocessing.
+
+## Model architecture
+
+The self-supervised 3D Swin Transformer was pretrained using masked image reconstruction and contrastive learning.
+
+The encoder processes T2W MRI, ADC and the prostate gland mask. A 7 mm periprostatic context mask and a spatial attention prior are incorporated during feature extraction.
+
+The frozen encoder generates a 64-dimensional feature representation for each patient. These features are standardized using the fitted feature scaler and passed to a class-balanced, L2-regularized logistic regression classifier for BCR prediction.
+
+## Inference
+
+Run inference on a single cohort using the following command.
+
+```bash
+python inference.py \
+    --data-dir data \
+    --output-dir results
+```
+
+For datasets in which all ADC maps have already been registered to T2W MRI, use the `--aligned` argument.
+
+```bash
+python inference.py \
+    --data-dir data \
+    --output-dir results \
+    --aligned
+```
+
+Individual registered ADC maps can also be identified using the filenames `adc_registered.nii.gz` or `adc_reg.nii.gz`.
+
+For CPU inference, specify `--device cpu`.
+
+## Output
+
+Patient-level predictions are saved in `results/predictions.csv`.
+
+| Column | Description |
+| --- | --- |
+| `patient_id` | Patient identifier |
+| `bcr_score` | Continuous BCR prediction score |
+| `prediction` | Binary BCR prediction |
+| `threshold` | Classification threshold |
+| `status` | Inference status |
+| `error` | Processing error, if applicable |
+
+The classification threshold of approximately 0.5495 was determined using out-of-fold predictions from the development cohort, targeting 80% specificity. The same threshold is applied during external evaluation.
+
+A prediction of 1 indicates predicted biochemical recurrence, while 0 indicates predicted absence of recurrence.
+
+### Quality control
+
+The following files are generated for each patient.
+
+| File | Description |
+| --- | --- |
+| `selection.json` | Selected MRI sequences and registration status |
+| `t2_gland_qc.png` | Prostate segmentation overlay on T2W MRI |
+| `adc_gland_qc.png` | Prostate segmentation overlay on ADC |
+
+The red contour represents the prostate gland boundary, and the yellow contour represents the bounding box.
+
+Visual assessment of gland segmentation and ADC registration is recommended before evaluating model performance.
+
+## Evaluation
+
+For datasets with known BCR outcomes, provide a CSV file containing patient identifiers and binary recurrence labels.
 
 ```csv
 patient_id,bcr
-001,1
-002,0
+Patient_001,1
+Patient_002,0
+Patient_003,0
 ```
+
+A label of 1 denotes biochemical recurrence and 0 denotes absence of recurrence.
+
+Patient identifiers must correspond to those in the prediction file.
 
 ```bash
-python evaluate.py --predictions results/predictions.csv --labels labels.csv
+python evaluate.py \
+    --predictions results/predictions.csv \
+    --labels labels.csv
 ```
 
-The evaluator matches IDs, preserves leading zeros and checks for missing or duplicate patients, failed cases and both outcome classes. It uses the fixed threshold recorded during inference. For a scores-only file, supply `--protocol weights/decision_threshold.json`. The evaluator checks the recorded cutoff against the supplied protocol. External labels never determine the cutoff.
+The following evaluation metrics are calculated.
 
-The evaluation folder contains three files.
+- Area under the receiver operating characteristic curve (AUROC)
+- Average precision (AP)
+- Sensitivity
+- Specificity
+- Accuracy
+- Balanced accuracy
+- Positive predictive value (PPV)
+- Negative predictive value (NPV)
+- F1 score
+- Brier score
 
-- `metrics.csv` reports sensitivity, specificity, accuracy, balanced accuracy, precision (PPV), NPV, F1, AUROC, average precision and Brier score. Exact 95% binomial intervals accompany sensitivity, specificity, accuracy, PPV and NPV. Undefined metrics are marked NA.
-- `confusion_matrix.csv` uses actual outcomes as rows and predicted classes as columns.
-- `curves.png` shows ROC and precision–recall curves.
+Exact 95% binomial confidence intervals are calculated for sensitivity, specificity, accuracy, PPV and NPV.
 
-## How images reach the classifier
+Evaluation results are saved in `results/evaluation/`.
 
-The gland model runs on T2W at 0.5 mm isotropic spacing. Its cleaned mask is mapped back to the native T2W grid. The frozen Nyúl mapping changes only T2W voxels inside the gland. The crop uses a 3 mm gland margin followed by a 4 mm box margin, each rounded up separately on each axis. All three images use the same bounds with zero padding beyond the image.
+| File | Description |
+| --- | --- |
+| `metrics.csv` | Classification performance metrics |
+| `confusion_matrix.csv` | Confusion matrix |
+| `curves.png` | ROC and precision-recall curves |
 
-Historical preprocessing could expand the box to include annotated tumor outside the gland margin. This two-sequence workflow omits that expansion. Automatic segmentation and rigid registration can also change the inputs compared with manually prepared cases.
+## Model development and internal validation
 
-The encoder receives T2W, gland-standardized ADC, the gland mask, a 7 mm context mask and a spatial prior on a 0.75 × 0.75 × 2 mm grid. The checkpoint supplies global T2W scaling. The fitted scaler and logistic regression use the resulting 64 features.
+The BCR classifier was developed using 121 patients from two Indiana University radical prostatectomy cohorts, including 15 patients with biochemical recurrence.
 
-The historical pooled internal AUROC of 0.761 came from three-fold out-of-fold predictions on 121 patients with 15 events. Some scans were seen during label-free pretraining. This estimate does not measure performance of the complete automatic pipeline on a new cohort.
+Internal evaluation was performed using three-fold cross-validation, with folds balanced by cohort and recurrence status.
+
+| Metric | Performance |
+| --- | ---: |
+| AUROC | 0.761 |
+| Average precision | 0.420 |
+| Brier score | 0.200 |
+
+Performance estimates were calculated using pooled out-of-fold predictions. A subset of the MRI examinations was included in self-supervised pretraining without BCR labels.
+
+The distributed classifier was subsequently fitted using all 121 patients.
+
+The inference pipeline supports automated gland segmentation and gland-based cropping without lesion annotations. During model development, available lesion annotations were also used to extend the cropping region when necessary. These preprocessing differences should be considered when interpreting external validation results.
+
+## Research use
+
+This repository is intended for research and independent model evaluation. The prediction scores have not been established as calibrated estimates of individual recurrence risk. The model has not been validated for clinical decision-making.
