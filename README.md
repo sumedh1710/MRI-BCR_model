@@ -200,7 +200,7 @@ Evaluation results are saved in `results/evaluation/`.
 | `confusion_matrix.csv` | Confusion matrix |
 | `curves.png` | ROC and precision-recall curves |
 
-s.
+
 
 The inference pipeline supports automated gland segmentation and gland-based cropping without lesion annotations. During model development, available lesion annotations were also used to extend the cropping region when necessary. These preprocessing differences should be considered when interpreting external validation results.
 
