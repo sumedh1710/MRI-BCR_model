@@ -200,24 +200,10 @@ Evaluation results are saved in `results/evaluation/`.
 | `confusion_matrix.csv` | Confusion matrix |
 | `curves.png` | ROC and precision-recall curves |
 
-## Model development and internal validation
-
-The BCR classifier was developed using 121 patients from two Indiana University radical prostatectomy cohorts, including 15 patients with biochemical recurrence.
-
-Internal evaluation was performed using three-fold cross-validation, with folds balanced by cohort and recurrence status.
-
-| Metric | Performance |
-| --- | ---: |
-| AUROC | 0.761 |
-| Average precision | 0.420 |
-| Brier score | 0.200 |
-
-Performance estimates were calculated using pooled out-of-fold predictions. A subset of the MRI examinations was included in self-supervised pretraining without BCR labels.
-
-The distributed classifier was subsequently fitted using all 121 patients.
+s.
 
 The inference pipeline supports automated gland segmentation and gland-based cropping without lesion annotations. During model development, available lesion annotations were also used to extend the cropping region when necessary. These preprocessing differences should be considered when interpreting external validation results.
 
 ## Research use
 
-This repository is intended for research and independent model evaluation. The prediction scores have not been established as calibrated estimates of individual recurrence risk. The model has not been validated for clinical decision-making.
+This repository is intended for research and independent model evaluation.
